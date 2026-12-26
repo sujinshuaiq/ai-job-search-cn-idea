@@ -55,7 +55,7 @@ public class JobService {
         job.setDescription(request.description().trim());
         job.setSource("MANUAL");
         job.setExternalKey(keyGenerator.keyFor(job));
-        if (repository.findByExternalKey(job.getExternalKey()).isPresent()) {
+        if (alreadyExists(job)) {
             throw ApiException.badRequest("DUPLICATE_JOB", "相同职位已存在，请勿重复录入");
         }
         return repository.save(job);
@@ -70,13 +70,21 @@ public class JobService {
         int duplicates = 0;
         for (JobPosting job : jobs) {
             job.setExternalKey(keyGenerator.keyFor(job));
-            if (repository.findByExternalKey(job.getExternalKey()).isPresent()) {
+            if (alreadyExists(job)) {
                 duplicates++;
                 continue;
             }
             ids.add(repository.save(job).getId());
         }
         return new ImportResult(jobs.size(), ids.size(), duplicates, ids, warnings, mode);
+    }
+
+    private boolean alreadyExists(JobPosting job) {
+        if (repository.findByExternalKey(job.getExternalKey()).isPresent()) return true;
+        return keyGenerator.legacyKeyFor(job.getSourceUrl())
+                .flatMap(repository::findByExternalKey)
+                .filter(existing -> keyGenerator.keyFor(existing).equals(job.getExternalKey()))
+                .isPresent();
     }
 
     @Transactional
