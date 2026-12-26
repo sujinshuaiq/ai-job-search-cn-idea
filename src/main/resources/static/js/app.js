@@ -1,6 +1,9 @@
 "use strict";
 
-const state = { jobs: [], applications: [], currentJob: null, ai: null, view: "dashboard" };
+const state = { jobs: [], applications: [], trackingReady: false, currentJob: null, ai: null, view: "dashboard" };
+const jobStages = { SAVED: "saved", APPLIED: "active", CHATTING: "active", INTERVIEWING: "active", OFFER: "offer", REJECTED: "closed", CLOSED: "closed" };
+let jobRequest = 0;
+let applicationRequest = 0;
 const viewTitles = { dashboard: "求职仪表盘", agent: "求职 Agent", jobs: "职位库", crawler: "BOSS 职位采集", applications: "投递管理", profile: "我的求职档案" };
 const statusLabels = { SAVED: "已收藏", APPLIED: "已投递", CHATTING: "沟通中", INTERVIEWING: "面试中", OFFER: "Offer", REJECTED: "已拒绝", CLOSED: "已结束" };
 let pendingRequests = 0;
@@ -71,11 +74,22 @@ function bindEvents() {
   $("job-city").addEventListener("change", loadJobs);
   $("job-source").addEventListener("change", loadJobs);
   $("job-analyzed").addEventListener("change", loadJobs);
+  $("job-order").addEventListener("change", renderJobs);
+  $("job-stages").addEventListener("click", event => {
+    const stage = event.target.closest("[data-stage]");
+    if (!stage) return;
+    $("job-stages").querySelectorAll("button").forEach(button => button.setAttribute("aria-pressed", button === stage));
+    renderJobs();
+  });
   $("jobs-list").addEventListener("click", event => {
     const open = event.target.closest("[data-open-job]");
     const analyze = event.target.closest("[data-analyze-job]");
+    const save = event.target.closest("[data-bookmark]");
+    const track = event.target.closest("[data-track]");
     if (open) openJob(Number(open.dataset.openJob));
     if (analyze) quickAnalyze(Number(analyze.dataset.analyzeJob), analyze);
+    if (save) addApplication(Number(save.dataset.bookmark), save);
+    if (track) openApplication(Number(track.dataset.track));
   });
   document.querySelectorAll("[data-close-modal]").forEach(element => element.addEventListener("click", closeModal));
   $("job-modal-body").addEventListener("click", handleModalAction);
@@ -112,7 +126,7 @@ async function showView(view) {
   window.scrollTo({ top: 0, behavior: "smooth" });
   try {
     if (view === "dashboard") await loadDashboard();
-    if (view === "jobs") await loadJobs();
+    if (view === "jobs") await Promise.all([loadJobs(), loadApplications()]);
     if (view === "applications") await loadApplications();
     if (view === "profile") await loadProfile();
     if (view === "crawler") await refreshBossBrowser(false);
@@ -180,6 +194,7 @@ function renderDashboardRecent(applications) {
 }
 
 async function loadJobs() {
+  const request = ++jobRequest;
   const params = new URLSearchParams();
   const keyword = $("job-keyword").value.trim();
   const city = $("job-city").value;
@@ -190,26 +205,57 @@ async function loadJobs() {
   if (source) params.set("source", source);
   if (analyzed) params.set("analyzed", analyzed);
   try {
-    state.jobs = await api(`/api/jobs?${params}`);
+    const jobs = await api(`/api/jobs?${params}`);
+    if (request !== jobRequest) return;
+    state.jobs = jobs;
     renderJobs();
-  } catch (error) { toast(error.message, "error"); }
+  } catch (error) {
+    if (request !== jobRequest) return;
+    state.jobs = [];
+    renderJobs();
+    $("jobs-list").textContent = "职位加载失败，请重新筛选。";
+    toast(error.message, "error");
+  }
 }
 
 function renderJobs() {
-  $("job-result-count").textContent = `${state.jobs.length} 个职位`;
-  $("nav-job-count").textContent = state.jobs.length;
-  if (!state.jobs.length) {
-    $("jobs-list").innerHTML = '<div class="empty-state"><div class="empty-icon">⌕</div><strong>没有符合条件的职位</strong><p>调整筛选条件，或前往 BOSS 采集页导入职位。</p></div>';
+  const records = new Map(state.applications.map(app => [app.jobId, app]));
+  const stages = $("job-stages");
+  stages.hidden = !state.trackingReady;
+  const stage = state.trackingReady ? stages.querySelector('[aria-pressed="true"]').dataset.stage : "all";
+  const counts = { all: state.jobs.length };
+  const jobs = state.jobs.filter(job => {
+    const group = jobStages[records.get(job.id)?.status] || "new";
+    counts[group] = (counts[group] || 0) + 1;
+    return stage === "all" || group === stage;
+  });
+  stages.querySelectorAll("button").forEach(button => {
+    button.querySelector("b").textContent = counts[button.dataset.stage] || 0;
+  });
+  if ($("job-order").value === "match") {
+    jobs.sort((a, b) => (b.matchScore ?? -1) - (a.matchScore ?? -1));
+  }
+  $("job-result-count").textContent = `显示 ${jobs.length} 个职位${state.trackingReady ? "" : " · 投递进度不可用"}`;
+  if (!jobs.length) {
+    $("jobs-list").innerHTML = '<div class="empty-state"><div class="empty-icon">⌕</div><strong>没有符合条件的职位</strong><p>可切换投递进度或调整关键词、城市和来源。</p></div>';
     return;
   }
-  $("jobs-list").innerHTML = state.jobs.map(job => `<div class="job-row">
+  $("jobs-list").innerHTML = jobs.map(job => {
+    const app = records.get(job.id);
+    const url = safeUrl(job.sourceUrl);
+    const progress = app
+      ? `<button class="track-button ${jobStages[app.status]}" data-track="${app.id}">${esc(app.statusLabel)} ›</button>`
+      : `<button class="track-button" data-bookmark="${job.id}">☆ 收藏</button>`;
+    return `<div class="job-row">
     <button class="job-title-button" data-open-job="${job.id}"><strong>${esc(job.title)}</strong><small>${esc(job.company)}${job.tags ? " · " + esc(job.tags) : ""}</small></button>
     <span class="job-cell city-cell">${esc(job.city || "—")}</span>
-    <span class="job-cell salary-cell salary-text">${esc(job.salary || "面议")}</span>
+    <span class="job-cell salary-cell salary-text">${esc(job.salary || "未注明")}</span>
     <span class="job-cell source-cell"><span class="source-badge ${esc(job.source)}">${esc(sourceLabel(job.source))}</span></span>
     <span class="job-cell score-cell">${scoreHtml(job.matchScore)}</span>
-    <div class="row-actions"><button class="mini-button" data-open-job="${job.id}">详情</button><button class="mini-button" data-analyze-job="${job.id}">${job.matchScore == null ? "分析" : "重析"}</button></div>
-  </div>`).join("");
+    <span class="job-cell track-cell">${state.trackingReady ? progress : "—"}</span>
+    <div class="row-actions">${url ? `<a class="mini-button" target="_blank" rel="noopener noreferrer" href="${esc(url)}">原职位 ↗</a>` : `<button class="mini-button" data-open-job="${job.id}">详情</button>`}<button class="mini-button" data-analyze-job="${job.id}">${job.matchScore == null ? "分析" : "重析"}</button></div>
+  </div>`;
+  }).join("");
 }
 
 async function quickAnalyze(id, button) {
@@ -241,6 +287,7 @@ function renderJobModal() {
   const job = state.currentJob;
   if (!job) return;
   const url = safeUrl(job.sourceUrl);
+  const record = state.applications.find(app => app.jobId === job.id);
   const analysis = job.matchScore == null ? `<div class="detail-section ai full"><h3>Agent 匹配分析</h3><p>尚未分析。点击上方“匹配分析”，当前模式：${esc(state.ai?.configured ? "DeepSeek" : "本地规则演示")}。</p></div>` : `<div class="detail-section ai full"><h3>Agent 匹配分析 <span class="mode-label">${esc(job.analysisMode || "UNKNOWN")}</span></h3><div class="analysis-score"><div class="score-ring" style="--score:${Number(job.matchScore)}"><strong>${esc(job.matchScore)}</strong></div><div class="analysis-summary">${esc(job.matchSummary || "暂无摘要")}</div></div></div>
     <div class="detail-section"><h3>匹配优势</h3><div class="text-content">${esc(job.strengths || "暂无")}</div></div>
     <div class="detail-section"><h3>缺口与待确认项</h3><div class="text-content">${esc(job.gaps || "暂无")}</div></div>`;
@@ -248,7 +295,7 @@ function renderJobModal() {
     ${job.greeting ? `<div class="detail-section full"><h3>BOSS 初次沟通话术 <button class="copy-button" data-copy-target="greeting-content">复制</button></h3><div class="text-content" id="greeting-content">${esc(job.greeting)}</div></div>` : ""}
     ${job.interviewPrep ? `<div class="detail-section full"><h3>面试准备题</h3><div class="text-content">${esc(job.interviewPrep)}</div></div>` : ""}`;
   $("job-modal-body").innerHTML = `<div class="job-modal-header"><span class="source-badge ${esc(job.source)}">${esc(sourceLabel(job.source))}</span><h2 id="modal-job-title">${esc(job.title)}</h2><div class="company">${esc(job.company)}</div><div class="job-meta"><span>📍 ${esc(job.city || "城市待定")}${job.district ? " · " + esc(job.district) : ""}</span><span>薪资 ${esc(job.salary || "面议")}</span><span>经验 ${esc(job.experienceRequirement || "未注明")}</span><span>学历 ${esc(job.educationRequirement || "未注明")}</span>${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer"><span>原始职位 ↗</span></a>` : ""}</div></div>
-    <div class="agent-actions"><button class="button button-primary" data-modal-action="analyze">${job.matchScore == null ? "开始匹配分析" : "重新匹配分析"}</button><button class="button button-secondary" data-modal-action="materials">生成定向材料</button><button class="button button-secondary" data-modal-action="save">☆ 加入投递管理</button></div>
+    <div class="agent-actions"><button class="button button-primary" data-modal-action="analyze">${job.matchScore == null ? "开始匹配分析" : "重新匹配分析"}</button><button class="button button-secondary" data-modal-action="materials">生成定向材料</button><button class="button button-secondary" data-modal-action="save">${record ? "查看投递进度" : "☆ 加入投递管理"}</button></div>
     <div class="detail-grid"><div class="detail-section full"><h3>职位描述与标签</h3><div class="text-content">${esc(job.description || "暂无描述")}${job.tags ? "\n\n标签：" + esc(job.tags) : ""}</div></div>${analysis}${materials}</div>
     <div class="modal-footer-note">AI 或本地模板都可能遗漏信息。请核对职位真实性、个人事实与薪资细节，系统不会自动投递或发送消息。</div>`;
 }
@@ -259,7 +306,12 @@ async function handleModalAction(event) {
   if (copy) { copyElement(copy.dataset.copyTarget, copy); return; }
   if (!action || !state.currentJob) return;
   const type = action.dataset.modalAction;
-  if (type === "save") { await addCurrentApplication(action); return; }
+  if (type === "save") {
+    const record = state.applications.find(app => app.jobId === state.currentJob.id);
+    if (record) { closeModal(); await openApplication(record.id); }
+    else await addApplication(state.currentJob.id, action);
+    return;
+  }
   const original = action.textContent;
   setModalBusy(true, action, type === "analyze" ? "分析中，请稍候…" : "生成中，请稍候…");
   try {
@@ -278,14 +330,26 @@ function setModalBusy(busy, activeButton, text) {
   if (busy && activeButton) activeButton.textContent = text;
 }
 
-async function addCurrentApplication(button) {
+async function openApplication(id) {
+  await showView("applications");
+  const row = document.querySelector(`[data-app-row="${id}"]`);
+  if (!row) return toast("该记录已变更，请刷新职位库", "error");
+  row.querySelector(".app-status").focus({ preventScroll: true });
+  row.scrollIntoView({ block: "center" });
+}
+
+async function addApplication(jobId, button) {
   button.disabled = true;
   try {
-    await api("/api/applications", { method: "POST", body: JSON.stringify({ jobId: state.currentJob.id, status: "SAVED", note: "" }) });
+    await api("/api/applications", { method: "POST", body: JSON.stringify({ jobId, status: "SAVED", note: "" }) });
     toast("已加入投递管理，状态为“已收藏”");
     await Promise.all([loadApplications(), loadDashboard()]);
-    button.textContent = "✓ 已加入";
-  } catch (error) { toast(error.message, "error"); button.disabled = false; }
+    if (state.currentJob?.id === jobId) renderJobModal();
+  } catch (error) {
+    if (error.code === "APPLICATION_EXISTS") await loadApplications();
+    toast(error.message, "error");
+    button.disabled = false;
+  }
 }
 
 async function copyElement(id, button) {
@@ -302,11 +366,21 @@ async function copyElement(id, button) {
 }
 
 async function loadApplications() {
+  const request = ++applicationRequest;
   try {
-    state.applications = await api("/api/applications");
+    const applications = await api("/api/applications");
+    if (request !== applicationRequest) return;
+    state.applications = applications;
+    state.trackingReady = true;
     $("nav-application-count").textContent = state.applications.length;
     renderApplications();
-  } catch (error) { toast(error.message, "error"); }
+  } catch (error) {
+    if (request !== applicationRequest) return;
+    state.trackingReady = false;
+    $("applications-list").textContent = "投递记录加载失败，请重新进入此页。";
+    toast(error.message, "error");
+  }
+  renderJobs();
 }
 
 function renderApplications() {

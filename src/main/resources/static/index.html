@@ -6,7 +6,7 @@
   <meta name="description" content="基于 DeepSeek 的国内求职 Agent，支持职位采集、匹配分析、求职材料和投递跟踪。">
   <title>职航 JobPilot · 国内 AI 求职 Agent</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/css/app.css?v=20261109-async-offline">
+  <link rel="stylesheet" href="/css/app.css?v=20261226-jobs">
 </head>
 <body>
 <div class="app-shell">
@@ -147,7 +147,7 @@
       </section>
 
       <section class="view" id="view-jobs" hidden>
-        <div class="section-heading"><div><span class="eyebrow dark">OPPORTUNITY PIPELINE</span><h1>职位库</h1><p>统一管理演示、手动录入和 BOSS 导入职位。</p></div><button class="button button-primary" data-action="manual-job">＋ 新增职位</button></div>
+        <div class="section-heading"><div><span class="eyebrow dark">OPPORTUNITY PIPELINE</span><h1>职位库</h1><p>收藏感兴趣的职位，点击进度可更新跟进记录。投递需在原招聘网站手动完成。</p></div><button class="button button-primary" data-action="manual-job">＋ 新增职位</button></div>
         <div class="filter-bar">
           <label class="search-box"><span>⌕</span><input id="job-keyword" type="search" placeholder="搜索职位、公司、技能或描述"></label>
           <select id="job-city" aria-label="城市筛选"><option value="">全部城市</option><option>杭州</option><option>上海</option><option>北京</option><option>深圳</option><option>广州</option></select>
@@ -155,8 +155,25 @@
           <select id="job-analyzed" aria-label="分析状态"><option value="">全部分析状态</option><option value="true">已分析</option><option value="false">未分析</option></select>
           <button class="button button-secondary" id="job-filter">筛选</button>
         </div>
-        <div class="list-meta"><span id="job-result-count">0 个职位</span><span>点击职位查看详情与 Agent 操作</span></div>
-        <div class="job-table-wrap"><div class="job-table-head"><span>职位 / 公司</span><span>城市</span><span>薪资</span><span>来源</span><span>匹配度</span><span>操作</span></div><div id="jobs-list"></div></div>
+        <div class="job-tools">
+          <div id="job-stages" role="group" aria-label="按投递进度筛选">
+            <button data-stage="all" aria-pressed="true">全部 <b></b></button>
+            <button data-stage="new" aria-pressed="false">未跟踪 <b></b></button>
+            <button data-stage="saved" aria-pressed="false">已收藏 <b></b></button>
+            <button data-stage="active" aria-pressed="false">跟进中 <b></b></button>
+            <button data-stage="offer" aria-pressed="false">Offer <b></b></button>
+            <button data-stage="closed" aria-pressed="false">已结束 <b></b></button>
+          </div>
+          <div class="job-order-group">
+            <span id="job-result-count" role="status"></span>
+            <select id="job-order" aria-label="职位排序">
+              <option value="latest">最新入库</option>
+              <option value="match">匹配分从高到低</option>
+            </select>
+          </div>
+        </div>
+        <div class="list-meta">跟进中包含已投递、沟通中和面试中，已结束包含已拒绝。</div>
+        <div class="job-table-wrap"><div class="job-table-head"><span>职位 / 公司</span><span>城市</span><span>薪资</span><span>来源</span><span>匹配度</span><span>投递进度</span><span>操作</span></div><div id="jobs-list"></div></div>
       </section>
 
       <section class="view" id="view-crawler" hidden>
@@ -302,7 +319,7 @@
 </div>
 <div class="toast-region" id="toast-region" aria-live="polite"></div>
 <div class="top-progress" id="top-progress" hidden></div>
-<script src="/js/app.js?v=20261109-async-offline" defer></script>
+<script src="/js/app.js?v=20261226-jobs" defer></script>
 <script src="/js/agent.js?v=20261109-async-offline" defer></script>
 </body>
 </html>

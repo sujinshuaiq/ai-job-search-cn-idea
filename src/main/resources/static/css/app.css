@@ -11,3 +11,54 @@
 @media(max-width:1180px){.agent-layout{grid-template-columns:minmax(0,1.25fr) minmax(260px,.75fr)}.hero-orbit{right:-30px;opacity:.65}.stats-grid{grid-template-columns:repeat(2,1fr)}.profile-layout{grid-template-columns:1fr}.profile-side{display:grid;grid-template-columns:1fr 1fr}.job-table-head,.job-row{grid-template-columns:minmax(210px,2fr) .6fr .7fr .65fr .7fr .6fr;padding-left:14px;padding-right:14px}.local-badge{display:none}}
 @media(max-width:900px){.agent-layout{grid-template-columns:1fr}.agent-side{grid-template-columns:1fr 1fr}.agent-side .agent-guide:last-child{grid-column:1/-1}.sidebar{transform:translateX(-100%);transition:.2s}.sidebar.open{transform:none}.sidebar-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:35}.main-shell{margin-left:0}.mobile-menu{display:block}.topbar{padding:0 20px}.content{padding:22px 20px 40px}.dashboard-grid{grid-template-columns:1fr}.hero-card{padding:34px}.hero-orbit{display:none}.job-table-head{display:none}.job-row{grid-template-columns:1.6fr .7fr .7fr;gap:10px;padding:16px}.job-row .job-cell.city-cell{display:none}.job-row .source-cell{display:none}.application-panel{border-radius:12px}.form-grid.two{grid-template-columns:1fr}.topbar-actions .button{padding:9px 11px}.detail-grid{grid-template-columns:1fr}.detail-section.full{grid-column:auto}}
 @media(max-width:600px){.agent-compose{padding:18px}.agent-run-card,.agent-confirmation{padding:17px}.agent-run-meta{margin-left:0;flex-basis:100%}.agent-toolbar{margin-left:0}.agent-side{grid-template-columns:1fr}.agent-side .agent-guide:last-child{grid-column:auto}.content{padding:16px 12px 32px}.topbar{height:70px;padding:0 12px}.topbar h2{font-size:15px}.breadcrumb{display:none}.topbar-actions .button{font-size:10px}.hero-card{padding:28px 24px;min-height:320px}.hero-card h1{font-size:28px}.hero-card p{font-size:11px}.hero-actions{flex-direction:column;align-items:flex-start}.stats-grid{grid-template-columns:1fr 1fr;gap:10px}.stat-card{padding:14px;gap:9px}.stat-icon{width:32px;height:32px}.stat-card strong{font-size:22px}.section-heading{align-items:flex-start;gap:10px}.section-heading h1{font-size:24px}.section-heading>.button{font-size:10px;padding:9px}.filter-bar{flex-wrap:wrap}.search-box{flex-basis:100%}.filter-bar select{flex:1;min-width:100px}.job-row{grid-template-columns:1.6fr .8fr;position:relative}.job-row .salary-cell{display:none}.job-row .score-cell{text-align:right}.job-row .row-actions{grid-column:1/-1}.profile-side{grid-template-columns:1fr}.compliance-banner{align-items:flex-start}.banner-tag{display:none}.crawler-tab{padding:10px 8px;font-size:10px}.form-panel form{padding:16px}.panel-head{padding:17px}.modal{padding:8px}.modal-body{padding:25px 20px}.agent-actions{flex-direction:column}.agent-actions .button{width:100%}.pipeline-hint{gap:7px;font-size:9px;padding:10px}.form-actions{flex-wrap:wrap}.list-meta span:last-child{display:none}.toast-region{left:12px;right:12px;bottom:12px}.toast{max-width:none}}
+
+/* Job library and application progress */
+.job-tools, #job-stages { display:flex; align-items:center; flex-wrap:wrap; gap:6px }
+.job-tools { justify-content:space-between; gap:12px; margin:22px 0 10px }
+.job-order-group { display:flex; align-items:center; gap:12px; font-size:11px; color:#69728a }
+#job-stages button, #job-order, .track-button { border:1px solid var(--line); background:#fff; color:#535d75; border-radius:9px; font-size:12px; padding:7px 10px; white-space:nowrap }
+#job-stages button[aria-pressed=true] { background:var(--purple); color:white; border-color:var(--purple) }
+#job-stages b { margin-left:3px; font-size:11px; font-variant-numeric:tabular-nums }
+#job-stages button:hover, .track-button:hover { border-color:var(--purple) }
+#view-jobs .list-meta { font-size:11px; color:#69728a }
+#view-jobs .filter-bar { flex-wrap:wrap }
+#view-jobs .job-row, #view-jobs .job-table-head { grid-template-columns:minmax(170px, 2.6fr) .55fr .8fr .55fr .7fr .8fr 122px; gap:10px }
+#view-jobs .job-row { padding-block:18px }
+#view-jobs .job-title-button strong { white-space:normal; overflow-wrap:anywhere; line-height:1.55 }
+#view-jobs .job-title-button small { font-size:11px }
+.track-button { padding:5px 9px; font-size:11px; font-weight:600 }
+.track-button.saved { background:var(--purple-soft); color:var(--purple-dark); border-color:transparent }
+.track-button.active { background:var(--blue-soft); color:#205aa6 }
+.track-button.offer { background:var(--green-soft); color:#107b5b }
+.track-button.closed { background:var(--paper); color:var(--muted) }
+.job-row .row-actions { align-items:center; white-space:nowrap; justify-content:flex-end }
+.job-row a.mini-button { text-decoration:none; color:var(--purple-dark) }
+.application-row:focus-within { background:#f6f3ff; box-shadow:inset 3px 0 var(--purple) }
+@media(max-width:1080px){
+  #view-jobs .job-table-head { display:none }
+  #view-jobs .job-row { grid-template-columns:minmax(0,1fr) auto auto; gap:12px }
+  #view-jobs .job-title-button { grid-column:1/-1 }
+  #view-jobs .job-row .city-cell, #view-jobs .job-row .salary-cell, #view-jobs .job-row .source-cell { display:block }
+  #view-jobs .job-row .row-actions { grid-column:auto }
+  #view-jobs .job-row .score-cell { text-align:left }
+  #job-stages button { padding:7px 8px }
+  #view-applications .application-table-head { display:none }
+  #view-applications .application-row { min-width:0; grid-template-columns:minmax(0,1fr) auto }
+  .application-row .app-note { grid-column:1/-1 }
+  .application-row .application-actions { white-space:nowrap }
+  .pipeline-hint { flex-wrap:wrap; gap:6px }
+}
+@media(max-width:600px){
+  #view-jobs .filter-bar { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; padding:10px }
+  #view-jobs .search-box { grid-column:1/3; min-width:0 }
+  #view-jobs .filter-bar select { min-width:0; padding:8px 4px; font-size:11px }
+  #job-filter { grid-column:3; grid-row:1 }
+  .job-tools { margin:14px 0 6px; gap:9px }
+  #job-stages { display:grid; grid-template-columns:repeat(3,1fr); width:100% }
+  #job-order { margin-left:auto; padding:5px 7px; font-size:11px }
+  .job-order-group { width:100% }
+  #view-jobs .list-meta { display:none }
+  #view-jobs .job-row { padding:14px 12px; gap:10px 6px }
+  #view-jobs .row-actions { gap:4px }
+  #view-jobs .mini-button { padding:6px 7px }
+}
