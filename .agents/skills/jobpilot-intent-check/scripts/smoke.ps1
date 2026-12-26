@@ -49,6 +49,11 @@ try {
         $result.maxItems -ne 20 -or $result.mode -cne 'LOCAL_RULES' -or $result.requiresManualSearch -ne $true) {
         throw "数量和关键词回归失败 (HTTP $status)"
     }
+    $english = Invoke-RestMethod @request -Body '{"text":"Find 5 Java 17 jobs in Shanghai"}'
+    if ($status -ne 200 -or $english.query -cne 'Java 17' -or $english.city -ne '上海' -or
+        $english.maxItems -ne 5 -or $english.mode -cne 'LOCAL_RULES' -or $english.requiresManualSearch -ne $true) {
+        throw "英文前置数量与版本号回归失败 (HTTP $status)"
+    }
     $errorResult = Invoke-RestMethod @request -Body '{"text":"杭州找100个岗位"}'
     if ($status -ne 400 -or $errorResult.code -cne 'INTENT_QUERY_REQUIRED') {
         throw "缺少关键词的错误处理回归失败 (HTTP $status)"
@@ -63,4 +68,4 @@ try {
         Remove-Item -LiteralPath $dir.FullName -Recurse -Force
     }
 }
-Write-Output 'PASS 200 LOCAL_RULES maxItems=20 / 400 INTENT_QUERY_REQUIRED'
+Write-Output 'PASS 200 LOCAL_RULES 中文上限 20 / 英文前置数量 5，保留 Java 17 / 400 INTENT_QUERY_REQUIRED'

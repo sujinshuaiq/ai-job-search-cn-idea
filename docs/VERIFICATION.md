@@ -380,3 +380,12 @@ document.body.scrollWidth=390
 - 仅有城市、搜索动词和三位数量的岗位请求得到 HTTP 400 和 `INTENT_QUERY_REQUIRED`。
 
 模型相关测试使用模拟响应。此次 JAR 验证只覆盖本地规则，未调用真实 DeepSeek、启动浏览器或访问 BOSS。
+
+## 9. 英文前置数量与技术版本号（2026-12-26）
+
+在相同本地环境中复验第 8 节的成果，`mvn test` 和 `mvn package` 各通过 49 项。用合成输入复现英文前置数量未完整清除，以及技术版本号被误当作职位数量的问题。
+
+- 修复前，`mvn "-Dtest=BossSearchIntentServiceTest" test` 共 15 项，5 项新增用例失败。修复后全部通过，补充中英混合量词用例后 16 项全部通过。
+- `git diff --check` 通过。全量 `mvn test` 和 `mvn package` 各通过 55 项，包含 `JobSearchIntegrationTest`，失败、错误和跳过均为 0。
+- 第 8 节的 JAR 脚本现有 3 项本机 HTTP 检查，全部通过。新增用例在明确要求 5 个岗位时返回 HTTP 200，关键词保留 `Java 17`，城市为上海，`maxItems=5`，仍要求手动搜索。
+- 本次验证限于本地规则和自动化测试中的模拟模型。未调用实网 DeepSeek，也未进行在线职位采集。

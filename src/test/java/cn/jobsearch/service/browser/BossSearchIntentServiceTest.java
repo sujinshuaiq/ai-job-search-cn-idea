@@ -84,6 +84,34 @@ class BossSearchIntentServiceTest {
     }
 
     @Test
+    void leadingCountTakesPriorityOverVersionBeforeJobs() {
+        BossSearchIntentService service = new BossSearchIntentService(new AiProperties(), deepSeekClient, objectMapper);
+
+        BrowserIntentResponse result = service.parse(new BrowserIntentRequest("Find 5 Java 17 jobs in Shanghai"));
+
+        assertThat(result.query()).isEqualTo("Java 17");
+        assertThat(result.city()).isEqualTo("上海");
+        assertThat(result.maxItems()).isEqualTo(5);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "Find 100 Java backend jobs, 20",
+            "Top　００８　Java backend positions, 8",
+            "Find 8 个 Java backend 岗位, 8",
+            "Get 999999999999999999999 Java backend jobs, 20",
+            "Search 000 Java backend jobs, 1"
+    })
+    void parsesEntireEnglishLeadingCount(String text, int expectedMax) {
+        BossSearchIntentService service = new BossSearchIntentService(new AiProperties(), deepSeekClient, objectMapper);
+
+        BrowserIntentResponse result = service.parse(new BrowserIntentRequest(text));
+
+        assertThat(result.query()).isEqualTo("Java backend");
+        assertThat(result.maxItems()).isEqualTo(expectedMax);
+    }
+
+    @Test
     void usesDeepSeekJsonIntentWhenConfigured() {
         AiProperties properties = new AiProperties();
         properties.setApiKey("test-key");

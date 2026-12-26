@@ -19,10 +19,11 @@ import java.util.regex.Pattern;
 @Service
 public class BossSearchIntentService {
     private static final int MAX_ITEMS = 20;
+    private static final String COUNT_DIGITS = "([0-9０-９]+)";
     private static final Pattern COUNT_PATTERN = Pattern.compile(
-            "(?iU)(?:最多|至多|不超过|返回|前)?\\s*([0-9０-９]+)\\s*(?:个|条|份|jobs?|positions?)(?:岗位|职位|结果|数据)?");
+            "(?iU)(?:最多|至多|不超过|返回|前)?\\s*" + COUNT_DIGITS + "\\s*(?:个|条|份|jobs?|positions?)(?:岗位|职位|结果|数据)?");
     private static final Pattern ENGLISH_LEADING_COUNT = Pattern.compile(
-            "(?i)\\b(?:find|search|collect|get|return|top)\\s+(\\d{1,2})\\b");
+            "(?iU)\\b(?:find|search|collect|get|return|top)\\s+" + COUNT_DIGITS + "\\b(?!\\s*[个条份])\\s*");
     private static final List<CityAlias> CITIES = List.of(
             new CityAlias("哈尔滨", "哈尔滨"), new CityAlias("乌鲁木齐", "乌鲁木齐"),
             new CityAlias("呼和浩特", "呼和浩特"), new CityAlias("石家庄", "石家庄"),
@@ -87,18 +88,18 @@ public class BossSearchIntentService {
 
     BrowserIntentResponse parseLocally(String text) {
         String remaining = text == null ? "" : text.trim();
-        int maxItems = 10;
+        // In "Find 5 Java 17 jobs", the explicit count wins over the version before "jobs".
+        Matcher leadingCount = ENGLISH_LEADING_COUNT.matcher(remaining);
         Matcher countMatcher = COUNT_PATTERN.matcher(remaining);
-        if (countMatcher.find()) {
-            maxItems = new BigInteger(countMatcher.group(1)).min(BigInteger.valueOf(MAX_ITEMS)).intValue();
+        String digits = null;
+        if (leadingCount.find()) {
+            digits = leadingCount.group(1);
+            remaining = leadingCount.replaceFirst(" ");
+        } else if (countMatcher.find()) {
+            digits = countMatcher.group(1);
             remaining = countMatcher.replaceAll(" ");
-        } else {
-            Matcher englishCount = ENGLISH_LEADING_COUNT.matcher(remaining);
-            if (englishCount.find()) {
-                maxItems = normalizeMaxItems(Integer.parseInt(englishCount.group(1)));
-                remaining = englishCount.replaceAll(" ");
-            }
         }
+        int maxItems = digits == null ? 10 : new BigInteger(digits).min(BigInteger.valueOf(MAX_ITEMS)).intValue();
         String city = "";
         for (CityAlias candidate : CITIES) {
             if (containsAlias(remaining, candidate.alias())) {
