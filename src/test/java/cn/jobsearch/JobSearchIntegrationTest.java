@@ -1,6 +1,9 @@
 package cn.jobsearch;
 
+import cn.jobsearch.domain.JobPosting;
 import cn.jobsearch.dto.ManualJobRequest;
+import cn.jobsearch.repository.JobPostingRepository;
+import cn.jobsearch.service.JobKeyGenerator;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -10,6 +13,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
@@ -32,6 +36,35 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class JobSearchIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper objectMapper;
+    @Autowired JobPostingRepository jobs;
+    @Autowired JobKeyGenerator keys;
+
+    @Test
+    @Transactional
+    void distinguishesOfficialPostingsWhileRecognizingPreUpgradeRecords() throws Exception {
+        String page = "https://careers.tencent.com/jobdesc.html";
+        JobPosting old = new JobPosting();
+        old.setCompany("测试公司");
+        old.setTitle("后台开发");
+        old.setSource("MANUAL");
+        old.setDescription("测试");
+        old.setSourceUrl(page);
+        old.setExternalKey(keys.keyFor(old));
+        old.setSourceUrl(page + "?postId=101&from=old");
+        jobs.saveAndFlush(old);
+
+        long before = jobs.count();
+        String first = objectMapper.writeValueAsString(Map.of("title", "后台开发", "company", "测试公司",
+                "description", "测试", "sourceUrl", page + "?from=new&postId=101"));
+        String second = first.replace("postId=101", "postId=102");
+        mvc.perform(post("/api/jobs/manual").contentType(MediaType.APPLICATION_JSON).content(first))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("DUPLICATE_JOB"));
+        mvc.perform(post("/api/jobs/manual").contentType(MediaType.APPLICATION_JSON).content(second))
+                .andExpect(status().isCreated());
+        mvc.perform(post("/api/jobs/manual").contentType(MediaType.APPLICATION_JSON).content(second))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("DUPLICATE_JOB"));
+        assertThat(jobs.count()).isEqualTo(before + 1);
+    }
 
     @Test
     void completeLocalJobSearchFlow() throws Exception {

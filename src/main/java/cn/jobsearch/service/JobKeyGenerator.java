@@ -9,6 +9,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.Locale;
+import java.util.Optional;
 
 @Component
 public class JobKeyGenerator {
@@ -31,10 +32,35 @@ public class JobKeyGenerator {
             int port = uri.getPort();
             String authority = host + (port > 0 && port != 80 && port != 443 ? ":" + port : "");
             String path = uri.getPath() == null ? "" : uri.getPath().replaceAll("/+$", "");
-            return new URI(scheme, authority, path, null, null).toString();
+            return new URI(scheme, authority, path, jobIdQuery(host, path, uri.getRawQuery()), null).toString();
         } catch (Exception ignored) {
             return value.trim();
         }
+    }
+
+    private String jobIdQuery(String host, String path, String query) {
+        if (query == null) return null;
+        String name;
+        if (host.equals("careers.tencent.com") && path.endsWith("/jobdesc.html")) {
+            name = "postId";
+        } else if (host.equals("talent.alibaba.com") && path.equals("/off-campus/position-detail")) {
+            name = "positionId";
+        } else {
+            return null;
+        }
+        for (String param : query.split("&")) {
+            if (param.matches(name + "=[0-9]+")) return param;
+        }
+        return null;
+    }
+
+    // Earlier releases removed the entire query. Verify a legacy hit against its stored source URL.
+    Optional<String> legacyKeyFor(String sourceUrl) {
+        if (sourceUrl == null || !sourceUrl.contains("?")) return Optional.empty();
+        String url = normalizeUrl(sourceUrl);
+        int query = url.indexOf('?');
+        if (query < 0 || !url.substring(query + 1).matches("(?:postId|positionId)=[0-9]+")) return Optional.empty();
+        return Optional.of(sha256("url|" + url.substring(0, query)));
     }
 
     private String norm(String value) {
