@@ -162,6 +162,8 @@ HTML 最大 2,000,000 字符，单次最多写入 100 个职位。成功：
 
 ### `GET /api/browser/boss/status`
 
+响应头 `X-Boss-Browser-Enabled` 表示当前服务是否开启浏览器协同。即使已开启，启动前 `running` 仍为 `false`。前端据此展示可用操作，服务端仍独立检查权限。
+
 默认 HTTP 200，`running=false`、`pageAvailable=false`，`message` 为默认离线说明，不启动浏览器。响应字段包括 `headless`、`channel`、`profileDirectory`、`currentUrl`、`currentTitle`、`onBossDomain`、`manualActionRequired` 等，不返回 Cookie 或 localStorage。显式开启后，状态读取也不会刷新网页。
 
 ### `POST /api/browser/boss/collect`

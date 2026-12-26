@@ -14,11 +14,12 @@ const esc = value => String(value ?? "").replace(/[&<>'"]/g, char => ({ "&": "&a
 function progressStart() { pendingRequests++; $("top-progress").hidden = false; }
 function progressEnd() { pendingRequests = Math.max(0, pendingRequests - 1); if (!pendingRequests) $("top-progress").hidden = true; }
 
-async function api(url, options = {}) {
+async function api(url, options = {}, onHeaders) {
   progressStart();
   try {
     const config = { ...options, headers: { ...(options.body ? { "Content-Type": "application/json" } : {}), ...(options.headers || {}) } };
     const response = await fetch(url, config);
+    onHeaders?.(response.headers);
     if (response.status === 204) return null;
     const text = await response.text();
     let data = null;
@@ -96,6 +97,8 @@ function bindEvents() {
   document.addEventListener("keydown", event => { if (event.key === "Escape" && !$("job-modal").hidden) closeModal(); });
   document.querySelectorAll("[data-crawler-tab]").forEach(button => button.addEventListener("click", () => showCrawlerTab(button.dataset.crawlerTab)));
   $("boss-browser-form").addEventListener("submit", openBossBrowser);
+  $("boss-use-offline").addEventListener("click", () => showCrawlerTab("offline"));
+  $("boss-check-again").addEventListener("click", () => refreshBossBrowser(false));
   $("boss-browser-refresh").addEventListener("click", () => refreshBossBrowser(true));
   $("boss-browser-close").addEventListener("click", closeBossBrowser);
   $("boss-collect-current").addEventListener("click", collectBossCurrentPage);
@@ -135,11 +138,11 @@ async function showView(view) {
 
 function openManualEntry() { showView("crawler").then(() => showCrawlerTab("manual")); }
 
-function showCrawlerTab(tab) {
+function showCrawlerTab(tab, refresh = true) {
   document.querySelectorAll("[data-crawler-tab]").forEach(button => button.classList.toggle("active", button.dataset.crawlerTab === tab));
   ["browser", "online", "offline", "manual"].forEach(name => { $(`crawler-${name}`).hidden = name !== tab; });
   $("crawler-result").hidden = true;
-  if (tab === "browser") refreshBossBrowser(false);
+  if (tab === "browser" && refresh) refreshBossBrowser(false);
 }
 
 async function loadAiStatus() {
@@ -438,6 +441,33 @@ async function saveProfile(event) {
   finally { button.disabled = false; }
 }
 
+let bossEnabled = null;
+
+function setBossAvailability(enabled) {
+  bossEnabled = enabled;
+  $("boss-browser-badge").textContent = enabled == null ? "状态未知" : enabled ? "已开启" : "已关闭";
+  $("boss-availability").classList.toggle("enabled", enabled === true);
+  $("boss-availability-title").textContent = enabled == null
+    ? "无法确认浏览器状态，暂时只能解析需求。"
+    : enabled ? "浏览器协同已开启。仅打开无搜索参数的基础页，不会自动填词。"
+              : "浏览器协同已关闭。可以解析需求，但不会打开 BOSS。";
+  $("boss-availability-help").hidden = enabled !== false;
+  $("boss-check-again").hidden = enabled != null;
+  $("boss-session").hidden = !enabled;
+  document.querySelector(".browser-advanced").hidden = !enabled;
+  document.querySelector("[data-open-mode='direct']").hidden = !enabled;
+  const parse = document.querySelector("[data-open-mode='parse']");
+  if (!parse.disabled) parse.textContent = enabled ? "解析并打开 BOSS" : "仅解析需求";
+}
+
+function showOpenResult(message, failed = false) {
+  const box = $("boss-open-result");
+  box.textContent = message;
+  box.classList.toggle("error", failed);
+  box.hidden = false;
+  box.scrollIntoView({ block: "nearest" });
+}
+
 function renderBossBrowserStatus(status) {
   $("boss-browser-state").textContent = status.running ? (status.pageAvailable ? "浏览器正在运行" : "浏览器运行中 · 标签页不可用") : "浏览器尚未启动";
   $("boss-browser-dot").classList.toggle("online", Boolean(status.running && status.pageAvailable));
@@ -451,7 +481,7 @@ async function fillBossIntent(text) {
   $("boss-browser-query").value = result.query;
   const city = $("boss-browser-city");
   if (result.city && !Array.from(city.options).some(option => option.value === result.city)) city.add(new Option(result.city, result.city));
-  city.value = result.city || city.value;
+  city.value = result.city || "";
   $("boss-browser-max").value = result.maxItems;
   return result;
 }
@@ -460,34 +490,63 @@ async function openBossBrowser(event) {
   event.preventDefault();
   const form = event.target;
   const submitter = event.submitter || form.querySelector("[data-open-mode='parse']");
+  if (submitter.disabled) return;
   const parseFirst = submitter.dataset.openMode !== "direct";
-  const originalLabel = submitter.textContent;
+  const shouldOpen = bossEnabled === true;
+  const text = form.elements.text.value.trim();
+  if (parseFirst && !text) {
+    showOpenResult("请先填写自然语言求职需求，例如“杭州 Java 后端 5 个岗位”。", true);
+    form.elements.text.focus();
+    return;
+  }
   const buttons = Array.from(form.querySelectorAll("button[type='submit']"));
   buttons.forEach(button => { button.disabled = true; });
-  submitter.textContent = parseFirst ? "正在解析并打开…" : "正在打开…";
+  $("crawler-result").hidden = true;
+  let summary = "";
   try {
-    const intent = parseFirst ? await fillBossIntent(form.elements.text.value.trim()) : null;
+    if (parseFirst) {
+      submitter.textContent = "正在解析…";
+      showOpenResult("正在解析求职需求…");
+      const intent = await fillBossIntent(text);
+      summary = `已解析（${intent.mode === "DEEPSEEK" ? "DeepSeek" : "本地规则"}） · ${intent.query} · ${intent.city || "未指定城市"} · 最多 ${intent.maxItems} 个\n`;
+    }
+    if (!shouldOpen || !bossEnabled) {
+      showOpenResult(summary + "本次未打开浏览器。可使用离线 HTML 导入或手动录入。");
+      return;
+    }
+    submitter.textContent = "正在打开…";
+    showOpenResult(summary + "正在打开或复用浏览器，首次访问前会检查站点权限…");
     const data = Object.fromEntries(new FormData(form).entries());
     const status = await api("/api/browser/boss/open", { method: "POST", body: JSON.stringify({ jobsPage: data.jobsPage === "true", headless: data.headless === "true" }) });
     renderBossBrowserStatus(status);
-    const intentText = intent ? `意图：${intent.query} · ${intent.city || "未指定城市"} · ${intent.maxItems} 个（${intent.mode}）\n\n` : "";
-    showCrawlerResult("浏览器已就绪", `${intentText}${status.message}\n\n请在真实浏览器中手动登录和搜索。看到职位后直接进入第二步，不要重复点击打开。`);
+    const ready = status.running && status.pageAvailable && status.onBossDomain;
+    const message = !ready ? "未检测到可用的 BOSS 标签页，请同步当前标签。"
+      : status.headless ? "已使用无头模式，不会显示窗口。需要登录或手动搜索时请选择有头模式。"
+      : status.manualActionRequired ? "请在浏览器中手动完成登录或验证，再搜索职位。"
+      : "BOSS 页面已就绪，请在浏览器中手动搜索，看到职位后再确认采集。";
+    showOpenResult(summary + message, !ready);
   } catch (error) {
-    showCrawlerResult(error.code || "浏览器打开失败", `${error.message}\n\n不会自动重试、构造搜索 URL 或绕过验证。`, true);
-    try { await refreshBossBrowser(false); } catch { /* 状态错误已由原错误表达 */ }
+    if (error.code === "BOSS_BROWSER_DISABLED") setBossAvailability(false);
+    const action = parseFirst && !summary ? "解析失败" : "未能打开 BOSS";
+    showOpenResult(`${summary}${action} · ${error.message}`, true);
   } finally {
     buttons.forEach(button => { button.disabled = false; });
-    submitter.textContent = originalLabel;
+    submitter.textContent = parseFirst ? (bossEnabled ? "解析并打开 BOSS" : "仅解析需求") : "直接打开 BOSS 基础页";
   }
 }
 
 async function refreshBossBrowser(showResult) {
   try {
-    const status = await api("/api/browser/boss/status");
+    let enabled;
+    const status = await api("/api/browser/boss/status", { cache: "no-store" }, headers => {
+      enabled = headers.get("X-Boss-Browser-Enabled");
+    });
+    setBossAvailability(enabled === "true" ? true : enabled === "false" ? false : null);
     renderBossBrowserStatus(status);
     if (showResult) showCrawlerResult("浏览器状态已刷新", `${status.message}\n${status.currentUrl || "当前没有可显示的页面 URL"}`);
     return status;
   } catch (error) {
+    setBossAvailability(null);
     if (showResult) showCrawlerResult(error.code || "状态读取失败", error.message, true);
     return null;
   }
@@ -506,9 +565,15 @@ async function closeBossBrowser() {
 
 async function collectBossCurrentPage() {
   const button = $("boss-collect-current");
+  if (!$("boss-browser-max").reportValidity()) return;
   button.disabled = true; button.textContent = "正在识别当前标签…";
   try {
-    await refreshBossBrowser(false);
+    const status = await refreshBossBrowser(false);
+    if (!status || !bossEnabled) return;
+    if (!status.running || !status.pageAvailable || !status.onBossDomain) {
+      showCrawlerResult("无法采集", "请先打开 BOSS 并激活已手动搜索的职位列表标签。", true);
+      return;
+    }
     button.textContent = "正在读取并去重…";
     const result = await api("/api/browser/boss/collect", { method: "POST", body: JSON.stringify({
       city: $("boss-browser-city").value,
@@ -594,9 +659,11 @@ async function saveManualJob(event) {
 
 async function init() {
   bindEvents();
-  showCrawlerTab("offline");
+  const initial = new URLSearchParams(window.location.search);
+  const initialView = initial.get("view");
+  const browserTab = initialView === "crawler" && initial.get("tab") === "browser";
+  showCrawlerTab(browserTab ? "browser" : "offline", false);
   await Promise.allSettled([loadAiStatus(), loadDashboard(), loadJobs(), loadApplications(), loadProfile()]);
-  const initialView = new URLSearchParams(window.location.search).get("view");
   if (viewTitles[initialView] && initialView !== "dashboard") await showView(initialView);
 }
 

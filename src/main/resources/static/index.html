@@ -6,7 +6,7 @@
   <meta name="description" content="基于 DeepSeek 的国内求职 Agent，支持职位采集、匹配分析、求职材料和投递跟踪。">
   <title>职航 JobPilot · 国内 AI 求职 Agent</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/css/app.css?v=20261226-jobs">
+  <link rel="stylesheet" href="/css/app.css?v=20261226-browser">
 </head>
 <body>
 <div class="app-shell">
@@ -178,9 +178,9 @@
 
       <section class="view" id="view-crawler" hidden>
         <div class="section-heading"><div><span class="eyebrow dark">LOCAL JOB IMPORT</span><h1>职位导入</h1><p>默认只在本机解析 HTML 或保存手动录入，入库前自动清洗与去重。</p></div></div>
-        <div class="compliance-banner"><div class="banner-icon">✓</div><div><strong>默认离线安全模式</strong><p>不会自动打开、刷新或请求 BOSS。在线搜索与浏览器协同均默认关闭；模拟人工也不能避免封号，因此默认推荐离线 HTML 导入和手动录入。</p></div><span class="banner-tag">默认不连接 BOSS</span></div>
+        <div class="compliance-banner"><div class="banner-icon">✓</div><div><strong>优先使用离线导入或手动录入</strong><p>浏览器协同和在线采集分别控制。开启功能不代表获得网站授权，也不能消除账号风险。</p></div></div>
         <div class="crawler-tabs" role="tablist">
-          <button class="crawler-tab" data-crawler-tab="browser">浏览器协同 + MCP <span>默认关闭</span></button>
+          <button class="crawler-tab" data-crawler-tab="browser">浏览器协同 + MCP <span id="boss-browser-badge">检查中</span></button>
           <button class="crawler-tab" data-crawler-tab="online">在线单页采集（默认关闭）</button>
           <button class="crawler-tab active" data-crawler-tab="offline">离线 HTML 导入</button>
           <button class="crawler-tab" data-crawler-tab="manual">手动录入</button>
@@ -189,24 +189,35 @@
         <div class="crawler-panel" id="crawler-browser" hidden>
           <div class="browser-flow">
             <article class="panel form-panel browser-step">
-              <div class="panel-head"><div class="step-title"><span class="step-number">1</span><div><h3>输入岗位，打开 BOSS</h3><p>自然语言可一键解析并打开；也可直接修改表单后打开。重复打开不会清空当前搜索页。</p></div></div><span class="safe-label">两步完成</span></div>
-              <form id="boss-browser-form">
+              <div class="panel-head"><div class="step-title"><span class="step-number">1</span><div><h3>解析求职需求</h3><p>解析会填入下方条件。打开基础页后，请自行登录、验证和搜索。</p></div></div></div>
+              <form id="boss-browser-form" novalidate>
+                <div class="boss-availability" id="boss-availability">
+                  <strong id="boss-availability-title">正在检查浏览器协同状态…</strong>
+                  <div id="boss-availability-help" hidden>
+                    如需打开 BOSS，请在启动职航的环境中设置 <code>BOSS_BROWSER_ENABLED=true</code> 并重启服务。
+                    <button type="button" class="text-button" id="boss-use-offline">转到离线导入 →</button>
+                  </div>
+                  <button type="button" class="text-button" id="boss-check-again" hidden>重新检查</button>
+                </div>
                 <label>自然语言求职需求<textarea name="text" id="boss-intent-text" required maxlength="300" rows="2">帮我搜集杭州 Java 后端岗位数据，最多 10 个</textarea></label>
                 <div class="form-grid two">
                   <label>职位关键词<input name="query" id="boss-browser-query" required maxlength="100" value="Java 后端"></label>
-                  <label>城市 / 卡片默认城市<select name="city" id="boss-browser-city"><option value="杭州">杭州</option><option value="北京">北京</option><option value="上海">上海</option><option value="深圳">深圳</option><option value="广州">广州</option><option value="成都">成都</option><option value="南京">南京</option><option value="苏州">苏州</option><option value="武汉">武汉</option><option value="西安">西安</option></select></label>
+                  <label>城市 / 卡片默认城市<select name="city" id="boss-browser-city"><option value="">未指定城市</option><option value="杭州" selected>杭州</option><option value="北京">北京</option><option value="上海">上海</option><option value="深圳">深圳</option><option value="广州">广州</option><option value="成都">成都</option><option value="南京">南京</option><option value="苏州">苏州</option><option value="武汉">武汉</option><option value="西安">西安</option></select></label>
                   <label>本次最多读取（1–20）<input name="maxItems" id="boss-browser-max" type="number" min="1" max="20" value="10" required></label>
                 </div>
                 <details class="browser-advanced"><summary>高级设置（通常不用修改）</summary><div class="form-grid two">
                   <label>浏览器运行方式<select name="headless" id="boss-browser-headless"><option value="false">有头模式（推荐）</option><option value="true">无头模式（仅限已建立会话）</option></select></label>
                   <label>首次打开的页面<select name="jobsPage"><option value="true">基础职位页 /web/geek/job</option><option value="false">BOSS 首页</option></select></label>
                 </div></details>
-                <div class="manual-action-note">程序不会自动填词。首次打开后，请在 BOSS 浏览器里自行登录和搜索；之后不要重复点击打开。</div>
-                <div class="form-actions"><button class="button button-primary" type="submit" data-open-mode="parse">解析并打开 BOSS</button><button class="button button-secondary" type="submit" data-open-mode="direct">按上方条件直接打开</button></div>
+                <div class="form-actions">
+                  <button class="button button-primary" type="submit" data-open-mode="parse">仅解析需求</button>
+                  <button class="button button-secondary" type="submit" data-open-mode="direct" hidden>直接打开 BOSS 基础页</button>
+                </div>
+                <div id="boss-open-result" class="result-box" role="status" aria-live="polite" hidden></div>
               </form>
             </article>
 
-            <article class="panel form-panel browser-step confirm-step">
+            <article class="panel form-panel browser-step confirm-step" id="boss-session" hidden>
               <div class="panel-head"><div class="step-title"><span class="step-number">2</span><div><h3>看到职位后，一键采集</h3><p>激活你肉眼看到职位列表的标签页，再点击采集。程序会跟随当前活动标签，不重新打开页面。</p></div></div></div>
               <div class="browser-status" id="boss-browser-status">
                 <div class="browser-status-head"><span class="browser-state-dot" id="boss-browser-dot"></span><strong id="boss-browser-state">正在读取状态</strong><span id="boss-browser-mode">—</span></div>
@@ -272,7 +283,7 @@
             </form>
           </div>
         </div>
-        <div id="crawler-result" class="result-box" hidden></div>
+        <div id="crawler-result" class="result-box" role="status" hidden></div>
       </section>
 
       <section class="view" id="view-applications" hidden>
@@ -319,7 +330,7 @@
 </div>
 <div class="toast-region" id="toast-region" aria-live="polite"></div>
 <div class="top-progress" id="top-progress" hidden></div>
-<script src="/js/app.js?v=20261226-jobs" defer></script>
+<script src="/js/app.js?v=20261226-browser" defer></script>
 <script src="/js/agent.js?v=20261109-async-offline" defer></script>
 </body>
 </html>

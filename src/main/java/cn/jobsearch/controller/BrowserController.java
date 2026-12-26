@@ -11,8 +11,10 @@ import cn.jobsearch.service.JobService;
 import cn.jobsearch.service.browser.BossSearchIntentService;
 import cn.jobsearch.service.browser.BrowserAutomationService;
 import cn.jobsearch.service.browser.CurrentPageJobs;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -30,6 +32,11 @@ public class BrowserController {
         this.browserService = browserService;
         this.intentService = intentService;
         this.jobService = jobService;
+    }
+
+    @ModelAttribute
+    void exposeBrowserAvailability(HttpServletResponse response) {
+        response.setHeader("X-Boss-Browser-Enabled", Boolean.toString(browserService.isEnabled()));
     }
 
     @PostMapping("/intent")
