@@ -9,6 +9,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
 
+import java.math.BigInteger;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -17,8 +18,9 @@ import java.util.regex.Pattern;
 
 @Service
 public class BossSearchIntentService {
+    private static final int MAX_ITEMS = 20;
     private static final Pattern COUNT_PATTERN = Pattern.compile(
-            "(?i)(?:最多|至多|不超过|返回|前)?\\s*(\\d{1,2})\\s*(?:个|条|份|jobs?|positions?)(?:岗位|职位|结果|数据)?");
+            "(?iU)(?:最多|至多|不超过|返回|前)?\\s*([0-9０-９]+)\\s*(?:个|条|份|jobs?|positions?)(?:岗位|职位|结果|数据)?");
     private static final Pattern ENGLISH_LEADING_COUNT = Pattern.compile(
             "(?i)\\b(?:find|search|collect|get|return|top)\\s+(\\d{1,2})\\b");
     private static final List<CityAlias> CITIES = List.of(
@@ -88,7 +90,7 @@ public class BossSearchIntentService {
         int maxItems = 10;
         Matcher countMatcher = COUNT_PATTERN.matcher(remaining);
         if (countMatcher.find()) {
-            maxItems = normalizeMaxItems(Integer.parseInt(countMatcher.group(1)));
+            maxItems = new BigInteger(countMatcher.group(1)).min(BigInteger.valueOf(MAX_ITEMS)).intValue();
             remaining = countMatcher.replaceAll(" ");
         } else {
             Matcher englishCount = ENGLISH_LEADING_COUNT.matcher(remaining);
@@ -147,7 +149,7 @@ public class BossSearchIntentService {
     }
 
     private int normalizeMaxItems(int value) {
-        return Math.max(1, Math.min(20, value));
+        return Math.max(1, Math.min(MAX_ITEMS, value));
     }
 
     private String systemPrompt() {

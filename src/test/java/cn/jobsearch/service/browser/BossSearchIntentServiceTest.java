@@ -3,11 +3,15 @@ package cn.jobsearch.service.browser;
 import cn.jobsearch.config.AiProperties;
 import cn.jobsearch.dto.BrowserIntentRequest;
 import cn.jobsearch.dto.BrowserIntentResponse;
+import cn.jobsearch.service.ApiException;
 import cn.jobsearch.service.agent.StructuredAiService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -39,6 +43,32 @@ class BossSearchIntentServiceTest {
         assertThat(result.query()).isEqualTo("Java 后端");
         assertThat(result.city()).isEqualTo("杭州");
         assertThat(result.maxItems()).isEqualTo(10);
+    }
+
+    @Test
+    void rejectsMissingKeywordAfterRemovingLargeCount() {
+        BossSearchIntentService service = new BossSearchIntentService(new AiProperties(), deepSeekClient, objectMapper);
+
+        assertThatThrownBy(() -> service.parse(new BrowserIntentRequest("杭州找100个岗位")))
+                .isInstanceOfSatisfying(ApiException.class,
+                        error -> assertThat(error.getCode()).isEqualTo("INTENT_QUERY_REQUIRED"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "100个, 20",
+            "999999999999999999999条, 20",
+            "００８　份, 8",
+            "0000个, 1",
+            "20个, 20"
+    })
+    void removesWholeCountWithoutChangingNumericKeywords(String count, int expectedMax) {
+        BossSearchIntentService service = new BossSearchIntentService(new AiProperties(), deepSeekClient, objectMapper);
+
+        BrowserIntentResponse result = service.parse(new BrowserIntentRequest("杭州 Java 17 后端岗位，最多" + count));
+
+        assertThat(result.query()).isEqualTo("Java 17 后端");
+        assertThat(result.maxItems()).isEqualTo(expectedMax);
     }
 
     @Test

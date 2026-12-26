@@ -362,3 +362,21 @@ document.body.scrollWidth=390
 - 解压重建同样生成 `target/ai-job-search-cn.jar`，大小为 `248,913,986 bytes`。
 
 这验证的是交付 ZIP 的源码完整性和可重建性，不依赖原工作区中的 `target/` 或运行时数据。
+
+## 8. 本地搜索意图数量解析（2026-12-26）
+
+在 Windows、Java 17、PowerShell 7 下使用合成输入验证。根目录 `AGENTS.md` 未定义独立 lint 命令，另用 `git diff --check` 检查空白，通过。
+
+| 阶段 | 命令 | 结果 |
+| --- | --- | --- |
+| 基线 | `mvn test`、`mvn package` | 两次各 43 项通过，失败、错误、跳过均为 0 |
+| 新增用例，修复前 | `mvn "-Dtest=BossSearchIntentServiceTest" test` | 10 项中 5 项失败。数量残留在关键词内，缺词时未按预期报错 |
+| 修复后 | 同一定向命令 | 10 项通过，含 6 项新增用例，覆盖三位数、超长数字、全角输入、前导零、上限和缺词 |
+| 全量回归 | `mvn test`、`mvn package` | 两次各 49 项通过，含 `JobSearchIntegrationTest`，失败、错误、跳过均为 0 |
+
+真实 JAR 复验在仓库根目录运行 `& ./.agents/skills/jobpilot-intent-check/scripts/smoke.ps1`。脚本在本机随机回环端口启动打包产物，使用内存 H2，向 `POST /api/browser/boss/intent` 发起两次请求。
+
+- 全角三位数量与全角空格得到 HTTP 200，保留技术版本号和城市，`maxItems=20`、`mode=LOCAL_RULES`、`requiresManualSearch=true`。
+- 仅有城市、搜索动词和三位数量的岗位请求得到 HTTP 400 和 `INTENT_QUERY_REQUIRED`。
+
+模型相关测试使用模拟响应。此次 JAR 验证只覆盖本地规则，未调用真实 DeepSeek、启动浏览器或访问 BOSS。
